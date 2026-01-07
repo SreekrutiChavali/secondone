@@ -54,7 +54,7 @@ use crate::{
     core::{errors, mandate::MandateBehaviour, unified_connector_service},
     types::{
         api,
-        transformers::{self, ForeignFrom},
+        transformers::{self, ForeignFrom, ForeignInto},
     },
 };
 
@@ -835,6 +835,14 @@ impl
             .map(|val| convert_value_map_to_hashmap(val.peek()))
             .transpose()?
             .unwrap_or_default();
+        // Convert ucs_authentication_data from PreAuthenticate response to gRPC format
+        let authentication_data = router_data
+            .request
+            .authentication_data
+            .clone()
+            .map(|ucs_auth_data| payments_grpc::AuthenticationData::foreign_try_from(ucs_auth_data))
+            .transpose()?;
+
         Ok(Self {
             request_ref_id: Some(Identifier {
                 id_type: Some(payments_grpc::identifier::IdType::Id(
@@ -856,7 +864,7 @@ impl
                 .map(|e| e.expose().expose().into()),
             customer_name: None,
             address: Some(address),
-            authentication_data: None,
+            authentication_data,
             metadata: HashMap::new(),
             return_url: None,
             continue_redirection_url: router_data.request.complete_authorize_url.clone(),
@@ -928,6 +936,13 @@ impl
             .map(|val| convert_value_map_to_hashmap(val.peek()))
             .transpose()?
             .unwrap_or_default();
+        let authentication_data = router_data
+            .request
+            .authentication_data
+            .clone()
+            .map(|ucs_auth_data| payments_grpc::AuthenticationData::foreign_try_from(ucs_auth_data))
+            .transpose()?;
+
         Ok(Self {
             request_ref_id: Some(Identifier {
                 id_type: Some(payments_grpc::identifier::IdType::Id(
@@ -949,7 +964,7 @@ impl
                 .map(|e| e.expose().expose().into()),
             customer_name: None,
             address: Some(address),
-            authentication_data: None,
+            authentication_data,
             metadata: HashMap::new(),
             return_url: None,
             continue_redirection_url: None,
