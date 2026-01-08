@@ -54,7 +54,7 @@ use crate::{
     core::{errors, mandate::MandateBehaviour, unified_connector_service},
     types::{
         api,
-        transformers::{self, ForeignFrom},
+        transformers::{self, ForeignFrom, ForeignInto},
     },
 };
 
@@ -386,6 +386,7 @@ impl
                 .transpose()?
                 .map(|payment_channel| payment_channel.into()),
             connector_metadata: HashMap::new(),
+            locale: None,
         })
     }
 }
@@ -549,6 +550,7 @@ impl
             enable_partial_authorization: None,
             payment_channel: None,
             billing_descriptor: None,
+            locale: None,
         })
     }
 }
@@ -823,6 +825,11 @@ impl
             })
             .transpose()?;
 
+        let capture_method = router_data
+            .request
+            .capture_method
+            .map(payments_grpc::CaptureMethod::foreign_try_from)
+            .transpose()?;
         let address = payments_grpc::PaymentAddress::foreign_try_from(router_data.address.clone())?;
         let merchant_account_metadata = router_data
             .connector_meta_data
@@ -830,6 +837,14 @@ impl
             .map(|val| convert_value_map_to_hashmap(val.peek()))
             .transpose()?
             .unwrap_or_default();
+        // Convert ucs_authentication_data from PreAuthenticate response to gRPC format
+        let authentication_data = router_data
+            .request
+            .authentication_data
+            .clone()
+            .map(payments_grpc::AuthenticationData::foreign_try_from)
+            .transpose()?;
+
         Ok(Self {
             request_ref_id: Some(Identifier {
                 id_type: Some(payments_grpc::identifier::IdType::Id(
@@ -851,7 +866,7 @@ impl
                 .map(|e| e.expose().expose().into()),
             customer_name: None,
             address: Some(address),
-            authentication_data: None,
+            authentication_data,
             metadata: HashMap::new(),
             return_url: None,
             continue_redirection_url: router_data.request.complete_authorize_url.clone(),
@@ -872,6 +887,7 @@ impl
                 .map(payments_grpc::BrowserInformation::foreign_try_from)
                 .transpose()?,
             connector_metadata: HashMap::new(),
+            capture_method: capture_method.map(|capture_method| capture_method.into()),
         })
     }
 }
@@ -899,6 +915,12 @@ impl
 
         let address = payments_grpc::PaymentAddress::foreign_try_from(router_data.address.clone())?;
 
+        let capture_method = router_data
+            .request
+            .capture_method
+            .map(payments_grpc::CaptureMethod::foreign_try_from)
+            .transpose()?;
+
         let payment_method = router_data
             .request
             .payment_method_data
@@ -916,6 +938,13 @@ impl
             .map(|val| convert_value_map_to_hashmap(val.peek()))
             .transpose()?
             .unwrap_or_default();
+        let authentication_data = router_data
+            .request
+            .authentication_data
+            .clone()
+            .map(payments_grpc::AuthenticationData::foreign_try_from)
+            .transpose()?;
+
         Ok(Self {
             request_ref_id: Some(Identifier {
                 id_type: Some(payments_grpc::identifier::IdType::Id(
@@ -937,7 +966,7 @@ impl
                 .map(|e| e.expose().expose().into()),
             customer_name: None,
             address: Some(address),
-            authentication_data: None,
+            authentication_data,
             metadata: HashMap::new(),
             return_url: None,
             continue_redirection_url: None,
@@ -958,7 +987,13 @@ impl
                 .map(payments_grpc::BrowserInformation::foreign_try_from)
                 .transpose()?,
             connector_metadata: HashMap::new(),
-            connector_order_reference_id: None,
+            connector_order_reference_id: router_data.request.connector_transaction_id.clone(),
+            capture_method: capture_method.map(|capture_method| capture_method.into()),
+            threeds_method_comp_ind: router_data
+                .request
+                .threeds_method_comp_ind
+                .clone()
+                .map(|ind| ind.foreign_into()),
         })
     }
 }
@@ -991,6 +1026,11 @@ impl
             )?,
         );
 
+        let capture_method = router_data
+            .request
+            .capture_method
+            .map(payments_grpc::CaptureMethod::foreign_try_from)
+            .transpose()?;
         let address = payments_grpc::PaymentAddress::foreign_try_from(router_data.address.clone())?;
         let merchant_account_metadata = router_data
             .connector_meta_data
@@ -1039,6 +1079,7 @@ impl
                 .map(payments_grpc::BrowserInformation::foreign_try_from)
                 .transpose()?,
             connector_metadata: HashMap::new(),
+            capture_method: capture_method.map(|capture_method| capture_method.into()),
         })
     }
 }
@@ -1256,6 +1297,7 @@ impl
             connector_order_reference_id: Some(router_data.connector_request_reference_id.clone()),
             enable_partial_authorization: None,
             payment_channel: None,
+            locale: None,
         })
     }
 }
@@ -1430,6 +1472,7 @@ impl
                 .map(payments_grpc::PaymentChannel::foreign_try_from)
                 .transpose()?
                 .map(|payment_channel| payment_channel.into()),
+            locale: None,
         })
     }
 }
@@ -1587,6 +1630,7 @@ impl
             connector_order_reference_id: router_data.request.order_id.clone(),
             enable_partial_authorization: None,
             payment_channel: None,
+            locale: None,
         })
     }
 }
@@ -1722,6 +1766,8 @@ impl
             payment_channel: router_data.request.payment_channel.as_ref().map(payments_grpc::PaymentChannel::foreign_try_from)
                 .transpose()?
                 .map(|payment_channel| payment_channel.into()),
+            locale: None,
+            connector_testing_data: None,
         })
     }
 }
@@ -1906,6 +1952,10 @@ impl
                 .map(|shipping_cost| shipping_cost.get_amount_as_i64()),
             authentication_data,
             connector_metadata: HashMap::new(),
+            locale: None,
+            merchant_account_id: None,
+            merchant_configered_currency: None,
+            connector_testing_data: None,
         })
     }
 }
@@ -3410,6 +3460,8 @@ impl transformers::ForeignTryFrom<AuthenticationData> for payments_grpc::Authent
             acs_transaction_id: authentication_data.acs_trans_id,
             transaction_id: None,
             ucaf_collection_indicator: None,
+            exemption_indicator: None,
+            network_params: None,
         })
     }
 }
@@ -3441,6 +3493,8 @@ impl transformers::ForeignTryFrom<router_request_types::UcsAuthenticationData>
             acs_transaction_id: authentication_data.acs_trans_id,
             transaction_id: authentication_data.transaction_id,
             ucaf_collection_indicator: authentication_data.ucaf_collection_indicator,
+            exemption_indicator: None,
+            network_params: None,
         })
     }
 }
@@ -3627,6 +3681,8 @@ impl transformers::ForeignTryFrom<payments_grpc::AuthenticationData>
             acs_transaction_id,
             transaction_id,
             ucaf_collection_indicator,
+            exemption_indicator: _,
+            network_params: _,
         } = response;
         let trans_status = trans_status
             .map(payments_grpc::TransactionStatus::try_from)

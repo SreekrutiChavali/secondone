@@ -50,9 +50,14 @@ use hyperswitch_interfaces::{
     },
     webhooks,
 };
+use masking::PeekInterface;
 use transformers as redsys;
 
-use crate::{constants::headers, types::ResponseRouterData, utils as connector_utils};
+use crate::{
+    constants::headers,
+    types::ResponseRouterData,
+    utils::{self as connector_utils, PaymentsAuthorizeRequestData},
+};
 
 #[derive(Clone)]
 pub struct Redsys {

@@ -38,7 +38,7 @@ pool_size = 5
 connection_timeout = 10
 
 [preprocessing_flow_config]
-authentication_bloated_connectors = "paypal,nmi,cybersource,barclaycard"
+authentication_bloated_connectors = "paypal,nmi,cybersource,barclaycard,redsys"
 order_create_bloated_connectors = "trustpay,payme"
 
 [redis]
@@ -435,7 +435,7 @@ private_key = ""  # RSA private key used for signing ID tokens (Generate using: 
 [oidc.client.c1]
 client_id = ""     # OIDC client identifier for the relying party (Generate using: openssl rand -hex 8)
 client_secret = "" # Client secret used to authenticate the client (Generate using: openssl rand -hex 32)
-redirect_uri = ""  # Redirect URI registered for the OIDC client 
+redirect_uri = ""  # Redirect URI registered for the OIDC client
 
 
 [bank_config.eps]
