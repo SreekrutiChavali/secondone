@@ -386,6 +386,7 @@ impl
                 .transpose()?
                 .map(|payment_channel| payment_channel.into()),
             connector_metadata: HashMap::new(),
+            locale: None,
         })
     }
 }
@@ -549,6 +550,7 @@ impl
             enable_partial_authorization: None,
             payment_channel: None,
             billing_descriptor: None,
+            locale: None,
         })
     }
 }
@@ -1295,6 +1297,7 @@ impl
             connector_order_reference_id: Some(router_data.connector_request_reference_id.clone()),
             enable_partial_authorization: None,
             payment_channel: None,
+            locale: None,
         })
     }
 }
@@ -1469,6 +1472,7 @@ impl
                 .map(payments_grpc::PaymentChannel::foreign_try_from)
                 .transpose()?
                 .map(|payment_channel| payment_channel.into()),
+            locale: None,
         })
     }
 }
@@ -1626,6 +1630,7 @@ impl
             connector_order_reference_id: router_data.request.order_id.clone(),
             enable_partial_authorization: None,
             payment_channel: None,
+            locale: None,
         })
     }
 }
@@ -1761,6 +1766,8 @@ impl
             payment_channel: router_data.request.payment_channel.as_ref().map(payments_grpc::PaymentChannel::foreign_try_from)
                 .transpose()?
                 .map(|payment_channel| payment_channel.into()),
+            locale: None,
+            connector_testing_data: None,
         })
     }
 }
@@ -1945,6 +1952,10 @@ impl
                 .map(|shipping_cost| shipping_cost.get_amount_as_i64()),
             authentication_data,
             connector_metadata: HashMap::new(),
+            locale: None,
+            merchant_account_id: None,
+            merchant_configered_currency: None,
+            connector_testing_data: None,
         })
     }
 }
@@ -3449,6 +3460,8 @@ impl transformers::ForeignTryFrom<AuthenticationData> for payments_grpc::Authent
             acs_transaction_id: authentication_data.acs_trans_id,
             transaction_id: None,
             ucaf_collection_indicator: None,
+            exemption_indicator: None,
+            network_params: None,
         })
     }
 }
@@ -3480,6 +3493,8 @@ impl transformers::ForeignTryFrom<router_request_types::UcsAuthenticationData>
             acs_transaction_id: authentication_data.acs_trans_id,
             transaction_id: authentication_data.transaction_id,
             ucaf_collection_indicator: authentication_data.ucaf_collection_indicator,
+            exemption_indicator: None,
+            network_params: None,
         })
     }
 }
@@ -3666,6 +3681,8 @@ impl transformers::ForeignTryFrom<payments_grpc::AuthenticationData>
             acs_transaction_id,
             transaction_id,
             ucaf_collection_indicator,
+            exemption_indicator: _,
+            network_params: _,
         } = response;
         let trans_status = trans_status
             .map(payments_grpc::TransactionStatus::try_from)
