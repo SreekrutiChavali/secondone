@@ -38,6 +38,7 @@ use crate::{
     disputes::*,
     files::*,
     mandates::*,
+    merchant_connector_webhook_management::*,
     organization::{
         OrganizationCreateRequest, OrganizationId, OrganizationResponse, OrganizationUpdateRequest,
     },
@@ -74,6 +75,7 @@ impl_api_event_type!(
         RetrievePaymentLinkResponse,
         MandateListConstraints,
         CreateFileResponse,
+        ConnectorWebhookRegisterRequest,
         MerchantConnectorResponse,
         MerchantConnectorId,
         MandateResponse,
@@ -83,6 +85,7 @@ impl_api_event_type!(
         MandateId,
         DisputeListGetConstraints,
         RetrieveApiKeyResponse,
+        RegisterConnectorWebhookResponse,
         ProfileResponse,
         ProfileUpdate,
         ProfileCreate,
