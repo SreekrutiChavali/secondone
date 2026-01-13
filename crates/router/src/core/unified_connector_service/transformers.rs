@@ -915,12 +915,6 @@ impl
 
         let address = payments_grpc::PaymentAddress::foreign_try_from(router_data.address.clone())?;
 
-        let capture_method = router_data
-            .request
-            .capture_method
-            .map(payments_grpc::CaptureMethod::foreign_try_from)
-            .transpose()?;
-
         let payment_method = router_data
             .request
             .payment_method_data
@@ -938,13 +932,6 @@ impl
             .map(|val| convert_value_map_to_hashmap(val.peek()))
             .transpose()?
             .unwrap_or_default();
-        let authentication_data = router_data
-            .request
-            .authentication_data
-            .clone()
-            .map(payments_grpc::AuthenticationData::foreign_try_from)
-            .transpose()?;
-
         Ok(Self {
             request_ref_id: Some(Identifier {
                 id_type: Some(payments_grpc::identifier::IdType::Id(
@@ -966,7 +953,7 @@ impl
                 .map(|e| e.expose().expose().into()),
             customer_name: None,
             address: Some(address),
-            authentication_data,
+            authentication_data: None,
             metadata: HashMap::new(),
             return_url: None,
             continue_redirection_url: None,
@@ -988,12 +975,6 @@ impl
                 .transpose()?,
             connector_metadata: HashMap::new(),
             connector_order_reference_id: router_data.request.connector_transaction_id.clone(),
-            capture_method: capture_method.map(|capture_method| capture_method.into()),
-            threeds_method_comp_ind: router_data
-                .request
-                .threeds_method_comp_ind
-                .clone()
-                .map(|ind| ind.foreign_into()),
         })
     }
 }
