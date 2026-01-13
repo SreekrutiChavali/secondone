@@ -108,6 +108,7 @@ pub async fn incoming_webhooks_wrapper<W: types::OutgoingWebhookType>(
     let api_event = ApiEventsType::Webhooks {
         connector: connector_name_or_mca_id.to_string(),
         payment_id: webhooks_response_tracker.get_payment_id(),
+        refund_id: webhooks_response_tracker.get_refund_id(),
     };
     let response_value = serde_json::to_value(&webhooks_response_tracker)
         .change_context(errors::ApiErrorResponse::InternalServerError)
@@ -1442,7 +1443,7 @@ async fn payments_incoming_webhook_flow(
                 let primary_object_created_at = payments_response.created;
                 Box::pin(super::create_event_and_trigger_outgoing_webhook(
                     state,
-                    platform,
+                    platform.get_processor().clone(),
                     business_profile,
                     outgoing_event_type,
                     enums::EventClass::Payments,
@@ -1635,7 +1636,13 @@ async fn process_payout_incoming_webhook(
             .await
         }
         PaoyoutWebhookAction::RetrieveStatus => {
-            payout_incoming_webhook_retrieve_status(state, platform, &mut payout_data).await
+            payout_incoming_webhook_retrieve_status(
+                state,
+                platform,
+                business_profile,
+                &mut payout_data,
+            )
+            .await
         }
         PaoyoutWebhookAction::NoAction => Ok(WebhookResponseTracker::Payout {
             payout_id: payout_data.payout_attempt.payout_id,
@@ -1737,7 +1744,7 @@ async fn payout_incoming_webhook_update_status(
 
         Box::pin(super::create_event_and_trigger_outgoing_webhook(
             state,
-            platform,
+            platform.get_processor().clone(),
             business_profile,
             outgoing_event_type,
             enums::EventClass::Payouts,
@@ -1759,12 +1766,14 @@ async fn payout_incoming_webhook_update_status(
     })
 }
 
+// source verified = false
 #[cfg(feature = "payouts")]
 #[instrument(skip_all)]
 #[allow(clippy::too_many_arguments)]
 async fn payout_incoming_webhook_retrieve_status(
     state: SessionState,
     platform: domain::Platform,
+    business_profile: domain::Profile,
     payout_data: &mut payouts::PayoutData,
 ) -> CustomResult<WebhookResponseTracker, errors::ApiErrorResponse> {
     metrics::INCOMING_PAYOUT_WEBHOOK_SIGNATURE_FAILURE_METRIC.add(1, &[]);
@@ -1795,6 +1804,30 @@ async fn payout_incoming_webhook_retrieve_status(
     ))
     .await
     .attach_printable("Payout retrieval failed for given Payout request")?;
+
+    let event_type: Option<enums::EventType> = payout_data.payout_attempt.status.into();
+
+    // If event is NOT an UnsupportedEvent, trigger Outgoing Webhook
+    if let Some(outgoing_event_type) = event_type {
+        let payout_response = payouts::response_handler(&state, &platform, payout_data).await?;
+
+        Box::pin(super::create_event_and_trigger_outgoing_webhook(
+            state,
+            platform.get_processor().clone(),
+            business_profile,
+            outgoing_event_type,
+            enums::EventClass::Payouts,
+            payout_data
+                .payout_attempt
+                .payout_id
+                .get_string_repr()
+                .to_string(),
+            enums::EventObjectType::PayoutDetails,
+            api::OutgoingWebhookContent::PayoutDetails(Box::new(payout_response)),
+            Some(payout_data.payout_attempt.created_at),
+        ))
+        .await?;
+    }
 
     Ok(WebhookResponseTracker::Payout {
         payout_id: payout_data.payout_attempt.payout_id.clone(),
@@ -1974,7 +2007,7 @@ async fn refunds_incoming_webhook_flow(
             updated_refund.clone().foreign_into();
         Box::pin(super::create_event_and_trigger_outgoing_webhook(
             state,
-            platform,
+            platform.get_processor().clone(),
             business_profile,
             outgoing_event_type,
             enums::EventClass::Refunds,
@@ -2166,12 +2199,13 @@ async fn external_authentication_incoming_webhook_flow(
     business_profile: domain::Profile,
     merchant_connector_account: domain::MerchantConnectorAccount,
 ) -> CustomResult<WebhookResponseTracker, errors::ApiErrorResponse> {
+    let key_manager_state = (&state).into();
     if source_verified {
         let authentication_details = connector
             .get_external_authentication_details(request_details)
             .switch()?;
         let trans_status = authentication_details.trans_status;
-        let authentication_update = storage::AuthenticationUpdate::PostAuthenticationUpdate {
+        let authentication_update = hyperswitch_domain_models::authentication::AuthenticationUpdate::PostAuthenticationUpdate {
             authentication_status: common_enums::AuthenticationStatus::foreign_from(
                 trans_status.clone(),
             ),
@@ -2190,6 +2224,8 @@ async fn external_authentication_incoming_webhook_flow(
                         .find_authentication_by_merchant_id_authentication_id(
                             platform.get_processor().get_account().get_id(),
                             &authentication_id,
+                            platform.get_processor().get_key_store(),
+                            &key_manager_state,
                         )
                         .await
                         .to_not_found_response(errors::ApiErrorResponse::AuthenticationNotFound {
@@ -2203,6 +2239,8 @@ async fn external_authentication_incoming_webhook_flow(
                         .find_authentication_by_merchant_id_connector_authentication_id(
                             platform.get_processor().get_account().get_id().clone(),
                             connector_authentication_id.clone(),
+                            platform.get_processor().get_key_store(),
+                            &key_manager_state,
                         )
                         .await
                         .to_not_found_response(errors::ApiErrorResponse::AuthenticationNotFound {
@@ -2220,6 +2258,8 @@ async fn external_authentication_incoming_webhook_flow(
             .update_authentication_by_merchant_id_authentication_id(
                 authentication,
                 authentication_update,
+                platform.get_processor().get_key_store(),
+                &key_manager_state,
             )
             .await
             .change_context(errors::ApiErrorResponse::InternalServerError)
@@ -2228,7 +2268,7 @@ async fn external_authentication_incoming_webhook_flow(
         authentication_details
             .authentication_value
             .async_map(|auth_val| {
-                payment_methods::vault::create_tokenize(
+                payment_methods::vault::create_tokenize_without_configurable_expiry(
                     &state,
                     auth_val.expose(),
                     None,
@@ -2308,7 +2348,7 @@ async fn external_authentication_incoming_webhook_flow(
                             let primary_object_created_at = payments_response.created;
                             Box::pin(super::create_event_and_trigger_outgoing_webhook(
                                 state,
-                                platform,
+                                platform.get_processor().clone(),
                                 business_profile,
                                 outgoing_event_type,
                                 enums::EventClass::Payments,
@@ -2406,7 +2446,7 @@ async fn mandates_incoming_webhook_flow(
         if let Some(outgoing_event_type) = event_type {
             Box::pin(super::create_event_and_trigger_outgoing_webhook(
                 state,
-                platform,
+                platform.get_processor().clone(),
                 business_profile,
                 outgoing_event_type,
                 enums::EventClass::Mandates,
@@ -2511,7 +2551,7 @@ async fn frm_incoming_webhook_flow(
                     let primary_object_created_at = payments_response.created;
                     Box::pin(super::create_event_and_trigger_outgoing_webhook(
                         state,
-                        platform,
+                        platform.get_processor().clone(),
                         business_profile,
                         outgoing_event_type,
                         enums::EventClass::Payments,
@@ -2588,7 +2628,7 @@ async fn disputes_incoming_webhook_flow(
 
         Box::pin(super::create_event_and_trigger_outgoing_webhook(
             state,
-            platform,
+            platform.get_processor().clone(),
             business_profile,
             event_type,
             enums::EventClass::Disputes,
@@ -2675,7 +2715,7 @@ async fn bank_transfer_webhook_flow(
                 let primary_object_created_at = payments_response.created;
                 Box::pin(super::create_event_and_trigger_outgoing_webhook(
                     state,
-                    platform,
+                    platform.get_processor().clone(),
                     business_profile,
                     outgoing_event_type,
                     enums::EventClass::Payments,
