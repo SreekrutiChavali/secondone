@@ -1859,23 +1859,14 @@ where
         });
     crate::logger::debug!("unified address details {:?}", unified_address);
 
-    let payment_method_customer_details: Option<
-        common_types::payment_methods::PaymentMethodCustomerDetails,
-    > = payment_data
+    let payment_method_customer_details = payment_data
         .payment_method_info
         .as_ref()
-        .and_then(|info| info.payment_method_customer_details.as_ref())
-        .map(|data| {
-            data.clone().deserialize_inner_value(|value| {
-                value.parse_value::<common_types::payment_methods::PaymentMethodCustomerDetails>(
-                    "PaymentMethodCustomerDetails",
-                )
-            })
-        })
+        .map(|info| info.get_customer_details())
         .transpose()
         .change_context(errors::ApiErrorResponse::InternalServerError)
         .attach_printable("Unable to decode payment method customer details")?
-        .map(|encryptable| encryptable.into_inner());
+        .flatten();
 
     // check for customer_document_number in payment_methods, if not present then check in payment intent and finally in customer table
 

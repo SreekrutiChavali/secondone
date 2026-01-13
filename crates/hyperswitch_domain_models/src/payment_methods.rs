@@ -6,13 +6,13 @@ use api_models::payment_methods::PaymentMethodsData;
 use api_models::{customers, payment_methods, payments};
 // specific imports because of using the macro
 use common_enums::enums::MerchantStorageScheme;
-#[cfg(feature = "v1")]
-use common_utils::crypto::OptionalEncryptableValue;
 #[cfg(feature = "v2")]
 use common_utils::{
     crypto::Encryptable, encryption::Encryption, ext_traits::OptionExt,
     types::keymanager::ToEncryptable,
 };
+#[cfg(feature = "v1")]
+use common_utils::{crypto::OptionalEncryptableValue, ext_traits::ValueExt};
 use common_utils::{
     errors::{CustomResult, ParsingError, ValidationError},
     id_type, pii, type_name,
@@ -316,6 +316,25 @@ impl PaymentMethod {
         payment_method_subtype: common_enums::PaymentMethodType,
     ) {
         self.payment_method_subtype = Some(payment_method_subtype);
+    }
+
+    pub fn get_customer_details(
+        &self,
+    ) -> Result<Option<common_types::payment_methods::PaymentMethodCustomerDetails>, ParsingError>
+    {
+        self.payment_method_customer_details
+            .as_ref()
+            .map(|data| {
+                data.clone().deserialize_inner_value(|value| {
+                    value
+                        .parse_value::<common_types::payment_methods::PaymentMethodCustomerDetails>(
+                            "PaymentMethodCustomerDetails",
+                        )
+                })
+            })
+            .transpose()
+            .map(|opt_encryptable| opt_encryptable.map(|encryptable| encryptable.into_inner()))
+            .map_err(|_| ParsingError::StructParseFailure("Failed to parse data"))
     }
 }
 
