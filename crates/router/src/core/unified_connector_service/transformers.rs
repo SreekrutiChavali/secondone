@@ -168,16 +168,15 @@ impl
 
         let currency = payments_grpc::Currency::foreign_try_from(router_data.request.currency)?;
 
-        let payment_method = router_data
-            .request
-            .payment_method_type
-            .map(|payment_method_type| {
-                unified_connector_service::build_unified_connector_service_payment_method(
-                    router_data.request.payment_method_data.clone(),
-                    Some(payment_method_type),
-                )
-            })
-            .transpose()?;
+        // Always build payment_method using payment_method_data (which is non-optional).
+        // payment_method_type is passed as optional, but payment_method must always be present
+        // for UCS to process the tokenization request.
+        let payment_method = Some(
+            unified_connector_service::build_unified_connector_service_payment_method(
+                router_data.request.payment_method_data.clone(),
+                router_data.request.payment_method_type,
+            )?,
+        );
 
         // TODO: Fix the type of address field in UCS request and pass address
         // let address = payments_grpc::PaymentAddress::foreign_try_from(router_data.address.clone())?;
@@ -202,6 +201,7 @@ impl
             metadata: HashMap::new(),
             connector_metadata: HashMap::new(),
             return_url: router_data.request.router_return_url.clone(),
+            test_mode: router_data.test_mode,
         })
     }
 }
@@ -504,6 +504,7 @@ impl
                 .clone()
                 .map(|e| e.expose().expose().into()),
             browser_info,
+            locale: None,
 
             session_token: router_data.session_token.clone(),
             order_tax_amount: None,
@@ -550,7 +551,6 @@ impl
             enable_partial_authorization: None,
             payment_channel: None,
             billing_descriptor: None,
-            locale: None,
         })
     }
 }
@@ -1216,6 +1216,7 @@ impl
                 .clone()
                 .map(|e| e.expose().expose().into()),
             browser_info,
+            locale: None,
             session_token: None,
             order_tax_amount: None,
             customer_name: None,
@@ -1261,7 +1262,6 @@ impl
             connector_order_reference_id: Some(router_data.connector_request_reference_id.clone()),
             enable_partial_authorization: None,
             payment_channel: None,
-            locale: None,
         })
     }
 }
@@ -1520,6 +1520,7 @@ impl
                 .clone()
                 .map(|e| e.expose().expose().into()),
             browser_info,
+            locale: None,
             session_token: None,
             order_tax_amount: router_data
                 .request
@@ -1594,7 +1595,6 @@ impl
             connector_order_reference_id: router_data.request.order_id.clone(),
             enable_partial_authorization: None,
             payment_channel: None,
-            locale: None,
         })
     }
 }
@@ -1725,17 +1725,17 @@ impl
             state,
             order_id: None,
             connector_metadata: HashMap::new(),
-            enable_partial_authorization: router_data.request.enable_partial_authorization.map(|e| e.is_true()),
-            billing_descriptor: router_data.request.billing_descriptor.as_ref().map(payments_grpc::BillingDescriptor::foreign_from),
-            payment_channel: router_data.request.payment_channel.as_ref().map(payments_grpc::PaymentChannel::foreign_try_from)
-                .transpose()?
-                .map(|payment_channel| payment_channel.into()),
             locale: None,
             connector_testing_data: router_data
                 .request
                 .connector_testing_data
                 .as_ref()
                 .map(|data| unified_connector_service_masking::Secret::new(data.peek().to_string())),
+            enable_partial_authorization: router_data.request.enable_partial_authorization.map(|e| e.is_true()),
+            billing_descriptor: router_data.request.billing_descriptor.as_ref().map(payments_grpc::BillingDescriptor::foreign_from),
+            payment_channel: router_data.request.payment_channel.as_ref().map(payments_grpc::PaymentChannel::foreign_try_from)
+                .transpose()?
+                .map(|payment_channel| payment_channel.into()),
         })
     }
 }
