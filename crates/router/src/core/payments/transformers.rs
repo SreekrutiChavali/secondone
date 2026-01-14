@@ -1862,7 +1862,7 @@ where
     let payment_method_customer_details = payment_data
         .payment_method_info
         .as_ref()
-        .map(|info| info.get_customer_details())
+        .map(|info| info.get_payment_method_customer_details())
         .transpose()
         .change_context(errors::ApiErrorResponse::InternalServerError)
         .attach_printable("Unable to decode payment method customer details")?

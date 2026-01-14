@@ -318,7 +318,8 @@ impl PaymentMethod {
         self.payment_method_subtype = Some(payment_method_subtype);
     }
 
-    pub fn get_customer_details(
+    #[cfg(feature = "v1")]
+    pub fn get_payment_method_customer_details(
         &self,
     ) -> Result<Option<common_types::payment_methods::PaymentMethodCustomerDetails>, ParsingError>
     {
@@ -334,7 +335,13 @@ impl PaymentMethod {
             })
             .transpose()
             .map(|opt_encryptable| opt_encryptable.map(|encryptable| encryptable.into_inner()))
-            .map_err(|_| ParsingError::StructParseFailure("Failed to parse data"))
+            .map_err(|err| {
+                router_env::logger::error!(
+                    parsing_error = ?err,
+                    "Failed to parse PaymentMethodCustomerDetails"
+                );
+                ParsingError::StructParseFailure("Failed to parse data")
+            })
     }
 }
 

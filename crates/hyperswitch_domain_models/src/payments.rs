@@ -345,7 +345,7 @@ impl PaymentIntent {
                 let decrypted_value = details.clone().into_inner().expose();
 
                 let customer_data: CustomerData =
-                    serde_json::from_value(decrypted_value).map_err(|err| {
+                decrypted_value.parse_value::<CustomerData>("CustomerData").map_err(|err| {
                         router_env::logger::error!(
                             "Failed to parse CustomerData while extracting customer_document_number: {:?}",
                             err
