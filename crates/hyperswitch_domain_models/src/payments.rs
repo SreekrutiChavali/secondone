@@ -39,8 +39,9 @@ pub mod split_payments;
 use common_enums as storage_enums;
 #[cfg(feature = "v2")]
 use diesel_models::types::{FeatureMetadata, OrderDetailsWithAmount};
+use masking::ExposeInterface;
 
-use self::payment_attempt::PaymentAttempt;
+use self::{payment_attempt::PaymentAttempt, payment_intent::CustomerData};
 #[cfg(feature = "v2")]
 use crate::{
     address::Address, business_profile, customer, errors, merchant_connector_account,
@@ -334,6 +335,28 @@ impl PaymentIntent {
                     None
                 }
             })
+    }
+
+    pub fn get_customer_document_number(
+        &self,
+    ) -> Result<Option<Secret<String>>, common_utils::errors::ParsingError> {
+        match &self.customer_details {
+            Some(details) => {
+                let decrypted_value = details.clone().into_inner().expose();
+
+                let customer_data: CustomerData =
+                decrypted_value.parse_value::<CustomerData>("CustomerData").map_err(|err| {
+                        router_env::logger::error!(
+                            "Failed to parse CustomerData while extracting customer_document_number: {:?}",
+                            err
+                        );
+                        common_utils::errors::ParsingError::StructParseFailure("CustomerData")
+                    })?;
+
+                Ok(customer_data.customer_document_number)
+            }
+            None => Ok(None),
+        }
     }
 }
 

@@ -204,6 +204,7 @@ where
         l2_l3_data: None,
         minor_amount_capturable: None,
         authorized_amount: None,
+        customer_document_number: None,
     };
     Ok(router_data)
 }
@@ -555,6 +556,7 @@ pub async fn construct_payment_router_data_for_authorize<'a>(
         l2_l3_data: None,
         minor_amount_capturable: None,
         authorized_amount: None,
+        customer_document_number: None,
     };
 
     Ok(router_data)
@@ -904,6 +906,7 @@ pub async fn construct_payment_router_data_for_capture<'a>(
         l2_l3_data: None,
         minor_amount_capturable: None,
         authorized_amount: None,
+        customer_document_number: None,
     };
 
     Ok(router_data)
@@ -1038,6 +1041,7 @@ pub async fn construct_router_data_for_psync<'a>(
         l2_l3_data: None,
         minor_amount_capturable: None,
         authorized_amount: None,
+        customer_document_number: None,
     };
 
     Ok(router_data)
@@ -1405,6 +1409,7 @@ pub async fn construct_payment_router_data_for_sdk_session<'a>(
         l2_l3_data: None,
         minor_amount_capturable: None,
         authorized_amount: None,
+        customer_document_number: None,
     };
 
     Ok(router_data)
@@ -1635,6 +1640,7 @@ pub async fn construct_payment_router_data_for_setup_mandate<'a>(
         l2_l3_data: None,
         minor_amount_capturable: None,
         authorized_amount: None,
+        customer_document_number: None,
     };
 
     Ok(router_data)
@@ -1853,6 +1859,35 @@ where
         });
     crate::logger::debug!("unified address details {:?}", unified_address);
 
+    let payment_method_customer_details = payment_data
+        .payment_method_info
+        .as_ref()
+        .map(|info| info.get_payment_method_customer_details())
+        .transpose()
+        .change_context(errors::ApiErrorResponse::InternalServerError)
+        .attach_printable("Unable to decode payment method customer details")?
+        .flatten();
+
+    // check for customer_document_number in payment_methods, if not present then check in payment intent and finally in customer table
+
+    let document_number = customer.as_ref().and_then(|customer_data| {
+        customer_data
+            .document_number
+            .as_ref()
+            .map(|document_number| document_number.clone().into_inner())
+    });
+
+    let intent_document_number = payment_data
+        .payment_intent
+        .get_customer_document_number()
+        .change_context(errors::ApiErrorResponse::InternalServerError)
+        .attach_printable("failed while fetching customer_document_number from payment_intent")?;
+
+    let customer_document_number = payment_method_customer_details
+        .and_then(|d| d.customer_document_number)
+        .or(intent_document_number)
+        .or(document_number.clone());
+
     let router_data = types::RouterData {
         flow: PhantomData,
         merchant_id: platform.get_processor().get_account().get_id().clone(),
@@ -1941,6 +1976,7 @@ where
         l2_l3_data,
         minor_amount_capturable: None,
         authorized_amount: None,
+        customer_document_number,
     };
 
     Ok(router_data)
@@ -2141,6 +2177,13 @@ pub async fn construct_payment_router_data_for_update_metadata<'a>(
         l2_l3_data: None,
         minor_amount_capturable: None,
         authorized_amount: None,
+        customer_document_number: payment_data
+            .payment_intent
+            .get_customer_document_number()
+            .change_context(errors::ApiErrorResponse::InternalServerError)
+            .attach_printable(
+                "failed while fetching customer_document_number from payment_intent",
+            )?,
     };
 
     Ok(router_data)
@@ -3609,6 +3652,17 @@ where
                             .or(customer
                                 .as_ref()
                                 .and_then(|customer| customer.phone_country_code.clone()))),
+                    customer_document_number: customer_table_response
+                        .as_ref()
+                        .and_then(|customer_data| customer_data.customer_document_number.clone())
+                        .or(customer_details_encrypted_data
+                            .customer_document_number
+                            .or(customer.as_ref().and_then(|customer| {
+                                customer
+                                    .document_number
+                                    .as_ref()
+                                    .map(|doc_num| doc_num.clone().into_inner())
+                            }))),
                 })
             } else {
                 customer_table_response
@@ -4263,7 +4317,8 @@ impl
                             name: parsed_data.name,
                             phone: parsed_data.phone,
                             email: parsed_data.email,
-                            phone_country_code:parsed_data.phone_country_code
+                            phone_country_code:parsed_data.phone_country_code,
+                            customer_document_number: parsed_data.customer_document_number
                     }),
                     Err(e) => {
                         router_env::logger::error!("Failed to parse 'CustomerDetailsResponse' from payment method data. Error: {e:?}");
@@ -6320,6 +6375,7 @@ impl ForeignFrom<CustomerDetails> for router_request_types::CustomerDetails {
             phone: customer.phone,
             phone_country_code: customer.phone_country_code,
             tax_registration_id: customer.tax_registration_id,
+            document_number: customer.document_number,
         }
     }
 }
